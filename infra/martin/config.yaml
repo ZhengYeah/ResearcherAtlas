@@ -1,0 +1,12 @@
+listen_addresses: '0.0.0.0:3000'
+base_path: /tiles
+postgres:
+  connection_string: ${DATABASE_URL}
+  auto_publish: false
+  pool_size: 10
+  functions:
+    atlas:
+      schema: public
+      function: atlas
+      minzoom: 0
+      maxzoom: 14

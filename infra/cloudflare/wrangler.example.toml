@@ -1,0 +1,12 @@
+name = "privacy-atlas-tiles"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+
+# Create these resources in your own Cloudflare account before deployment.
+[[r2_buckets]]
+binding = "ATLAS_ARCHIVES"
+bucket_name = "privacy-atlas-archives"
+
+[vars]
+MARTIN_ORIGIN = "https://your-tile-origin.example.org"
+DATASET_VERSION = "v1"

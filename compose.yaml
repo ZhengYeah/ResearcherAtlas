@@ -1,0 +1,84 @@
+name: privacy-atlas
+services:
+  db:
+    build:
+      context: .
+      dockerfile: infra/db/Dockerfile
+    environment:
+      POSTGRES_DB: atlas
+      POSTGRES_USER: atlas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-atlas_local_dev}
+    volumes:
+      - atlas-db:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U atlas -d atlas']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  seed:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://atlas:${POSTGRES_PASSWORD:-atlas_local_dev}@db:5432/atlas
+      DATA_MODE: postgres
+    volumes:
+      - '${SEED_FILE:-./data/demo.json}:/data/seed.json:ro'
+    command: [python, -m, pipeline.seed, /data/seed.json]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://atlas:${POSTGRES_PASSWORD:-atlas_local_dev}@db:5432/atlas
+      DATA_MODE: postgres
+      DEMO_DATA_PATH: /data/demo.json
+      ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-8080}
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, python, -c, 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/api/health")']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  martin:
+    image: ghcr.io/maplibre/martin:2.0.0
+    command: [--config, /config/config.yaml]
+    environment:
+      DATABASE_URL: postgresql://atlas:${POSTGRES_PASSWORD:-atlas_local_dev}@db:5432/atlas
+    volumes:
+      - ./infra/martin/config.yaml:/config/config.yaml:ro
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/nginx/Dockerfile
+      args:
+        NEXT_PUBLIC_DATA_MODE: api
+        NEXT_PUBLIC_API_BASE_URL: /api
+        NEXT_PUBLIC_TILE_BASE_URL: /tiles
+    ports:
+      - '${WEB_PORT:-8080}:80'
+    depends_on:
+      api:
+        condition: service_healthy
+      martin:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  atlas-db:
